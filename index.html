@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chart the Stock Market</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      padding: 20px;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    form {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    input {
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #fff;
+      font-size: 16px;
+      flex: 1;
+    }
+    button {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 6px;
+      background: #22c55e;
+      color: #052e16;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .tag {
+      background: #1e293b;
+      border: 1px solid #334155;
+      padding: 8px 12px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .remove-btn {
+      background: #ef4444;
+      color: #fff;
+      padding: 3px 8px;
+      font-size: 12px;
+    }
+    .chart-box {
+      background: #1e293b;
+      padding: 16px;
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>Stock Market Chart</h2>
+    <form id="stockForm">
+      <input id="symbolInput" type="text" placeholder="Enter stock symbol (e.g. TSLA, MSFT)" required />
+      <button type="submit">Add Stock</button>
+    </form>
+
+    <div id="stockTags" class="tags"></div>
+
+    <div class="chart-box">
+      <canvas id="stockChart" height="110"></canvas>
+    </div>
+  </div>
+
+  <script>
+    const socket = io();
+    const form = document.getElementById("stockForm");
+    const input = document.getElementById("symbolInput");
+    const tagsEl = document.getElementById("stockTags");
+    const ctx = document.getElementById("stockChart").getContext("2d");
+
+    const colors = ["#38bdf8", "#f43f5e", "#facc15", "#a78bfa", "#34d399", "#fb923c"];
+    const labels = ["Day 1", "Day 2", "Day 3", "Day 4", "Day 5", "Day 6", "Day 7"];
+
+    const chart = new Chart(ctx, {
+      type: "line",
+      data: { labels, datasets: [] },
+      options: {
+        responsive: true,
+        animation: false,
+        plugins: { legend: { labels: { color: "#f8fafc" } } },
+        scales: {
+          x: { ticks: { color: "#cbd5e1" }, grid: { color: "#334155" } },
+          y: { ticks: { color: "#cbd5e1" }, grid: { color: "#334155" } }
+        }
+      }
+    });
+
+    function render(stocks) {
+      tagsEl.innerHTML = "";
+      const entries = Object.entries(stocks);
+
+      entries.forEach(([symbol]) => {
+        const tag = document.createElement("div");
+        tag.className = "tag";
+        tag.innerHTML = `<span>${symbol}</span><button class="remove-btn" data-symbol="${symbol}">x</button>`;
+        tagsEl.appendChild(tag);
+      });
+
+      chart.data.datasets = entries.map(([symbol, prices], idx) => {
+        const color = colors[idx % colors.length];
+        return {
+          label: symbol,
+          data: prices,
+          borderColor: color,
+          backgroundColor: color,
+          tension: 0.25
+        };
+      });
+
+      chart.update();
+    }
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = input.value.trim();
+      if (!val) return;
+      socket.emit("add-stock", val);
+      input.value = "";
+    });
+
+    tagsEl.addEventListener("click", (e) => {
+      if (e.target.classList.contains("remove-btn")) {
+        const symbol = e.target.getAttribute("data-symbol");
+        socket.emit("remove-stock", symbol);
+      }
+    });
+
+    socket.on("init-stocks", render);
+    socket.on("stocks-updated", render);
+  </script>
+</body>
+</html>
